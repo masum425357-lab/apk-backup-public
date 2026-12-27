@@ -1,7 +1,7 @@
 package com.masum.apkbackup
 
 import android.content.Context
-import com.reandroid.apkeditor.merge.ApkBundle
+import com.reandroid.apk.ApkBundle
 import java.io.File
 
 object ApkMergerUtil {
@@ -18,7 +18,7 @@ object ApkMergerUtil {
 
             val bundle = ApkBundle()
             bundle.loadApkDirectory(workDir, false)
-            val merged = bundle.mergedApk
+            val merged = bundle.mergeModules(false)
             merged.writeApk(output)
         } finally {
             workDir.deleteRecursively()
