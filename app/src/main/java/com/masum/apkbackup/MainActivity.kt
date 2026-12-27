@@ -1,0 +1,198 @@
+package com.masum.apkbackup
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var adapter: AppAdapter
+    private lateinit var statusText: TextView
+    private var loading = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!safeInitialize()) return
+
+        if (!hasStoragePermission()) {
+            requestStoragePermission()
+        } else {
+            loadApps()
+        }
+    }
+
+    private fun safeInitialize(): Boolean {
+        return try {
+            setContentView(R.layout.activity_main)
+            statusText = findViewById(R.id.statusText)
+            val recyclerView = findViewById<RecyclerView>(R.id.appList)
+            recyclerView.layoutManager = LinearLayoutManager(this)
+            adapter = AppAdapter { app -> showBackupDialog(app) }
+            recyclerView.adapter = adapter
+            true
+        } catch (t: Throwable) {
+            showStartupError(t)
+            false
+        }
+    }
+
+    private fun showStartupError(t: Throwable) {
+        val message = "অ্যাপ চালু করা যায়নি।\n\n${t.javaClass.simpleName}: ${t.message ?: "অজানা ত্রুটি"}"
+        val view = TextView(this).apply {
+            text = message
+            textSize = 16f
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(0xFF121212.toInt())
+            setPadding(32, 64, 32, 32)
+        }
+        try {
+            setContentView(view)
+        } catch (_: Throwable) {
+            finish()
+        }
+    }
+
+    private fun hasStoragePermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(
+                this, Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun requestStoragePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                intent.data = Uri.parse("package:$packageName")
+                startActivity(intent)
+            } catch (e: Exception) {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+        } else {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                REQ_STORAGE
+            )
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_STORAGE) {
+            if (hasStoragePermission()) {
+                loadApps()
+            } else if (::statusText.isInitialized) {
+                statusText.text = "সেভ করার জন্য স্টোরেজ পারমিশন দরকার।"
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (hasStoragePermission() && ::adapter.isInitialized && adapter.itemCount == 0) {
+            loadApps()
+        }
+    }
+
+    private fun loadApps() {
+        if (loading || !::statusText.isInitialized || !::adapter.isInitialized) return
+        loading = true
+        statusText.text = "অ্যাপ লোড হচ্ছে..."
+        Thread {
+            try {
+                val pm = packageManager
+                val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
+                } else {
+                    pm.getInstalledApplications(0)
+                }
+                val myPackage = packageName
+                val list = installed.mapNotNull { info ->
+                    try {
+                        val splits = info.splitSourceDirs?.toList() ?: emptyList()
+                        AppInfo(
+                            label = pm.getApplicationLabel(info).toString(),
+                            packageName = info.packageName,
+                            sourceDir = info.sourceDir,
+                            splitSourceDirs = splits,
+                            isSplit = splits.isNotEmpty()
+                        )
+                    } catch (e: Exception) {
+                        null
+                    }
+                }.filter { it.packageName != myPackage }
+                    .sortedBy { it.label.lowercase() }
+
+                Handler(Looper.getMainLooper()).post {
+                    loading = false
+                    if (isFinishing || isDestroyed) return@post
+                    try {
+                        adapter.submit(list)
+                        statusText.text = "${list.size}টি অ্যাপ পাওয়া গেছে"
+                    } catch (t: Throwable) {
+                        showStartupError(t)
+                    }
+                }
+            } catch (t: Throwable) {
+                Handler(Looper.getMainLooper()).post {
+                    loading = false
+                    if (isFinishing || isDestroyed || !::statusText.isInitialized) return@post
+                    statusText.text = "অ্যাপ তালিকা লোড করা যায়নি: ${t.javaClass.simpleName}"
+                }
+            }
+        }.start()
+    }
+
+    private fun showBackupDialog(app: AppInfo) {
+        AlertDialog.Builder(this)
+            .setTitle(app.label)
+            .setMessage("এই অ্যাপের APK সেভ করবেন?")
+            .setPositiveButton("Backup") { _, _ -> startBackup(app) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun startBackup(app: AppInfo) {
+        if (!::statusText.isInitialized) return
+        statusText.text = "${app.label} ব্যাকআপ হচ্ছে..."
+        ApkBackupManager.backup(this, app) { path ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (path != null) {
+                    statusText.text = "সেভ হয়েছে: $path"
+                    Toast.makeText(this, "Backup successful", Toast.LENGTH_SHORT).show()
+                } else {
+                    statusText.text = "ব্যাকআপ ব্যর্থ হয়েছে: ${app.label}"
+                    Toast.makeText(this, "Backup failed", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val REQ_STORAGE = 100
+    }
+}
