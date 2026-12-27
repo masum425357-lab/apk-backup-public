@@ -11,8 +11,8 @@ android {
         applicationId = "com.masum.apkbackup"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "2.4.3"
+        versionCode = 10
+        versionName = "2.4.4"
     }
 
     buildTypes {
@@ -52,7 +52,7 @@ dependencies {
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.github.REAndroid:APKEditor:V1.4.9")
-    implementation("io.github.reandroid:ARSCLib:1.3.6")
+    implementation("io.github.reandroid:ARSCLib:1.4.0")
     implementation("com.android.tools.build:apksig:8.2.2")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.77")
 }
