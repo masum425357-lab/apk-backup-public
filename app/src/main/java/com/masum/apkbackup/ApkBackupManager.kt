@@ -13,6 +13,10 @@ object ApkBackupManager {
     var lastError: String? = null
         private set
 
+    @Volatile
+    var lastStage: String = ""
+        private set
+
     fun backup(context: Context, app: AppInfo, onResult: (String?) -> Unit) {
         Thread { onResult(backupSync(context, app)) }.start()
     }
@@ -37,6 +41,7 @@ object ApkBackupManager {
 
     fun backupSync(context: Context, app: AppInfo): String? {
         lastError = null
+        lastStage = "Backup folder তৈরি করা হচ্ছে"
         return try {
             val outDir = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
@@ -50,24 +55,35 @@ object ApkBackupManager {
             val outFile = File(outDir, "$safeName.apk")
 
             if (!app.isSplit) {
+                lastStage = "একক APK কপি করা হচ্ছে"
                 val src = File(app.sourceDir)
-                require(src.isFile && src.length() > 0) {
-                    "Source APK is missing or empty"
+                require(src.isFile && src.canRead() && src.length() > 0) {
+                    "Source APK is missing, unreadable or empty"
                 }
                 src.copyTo(outFile, overwrite = true)
                 require(outFile.isFile && outFile.length() == src.length()) {
                     "APK copy verification failed"
                 }
             } else {
+                lastStage = "${app.splitSourceDirs.size}টি split APK যাচাই করা হচ্ছে"
                 require(app.splitSourceDirs.isNotEmpty()) {
                     "Split APK list is empty"
                 }
+                app.splitSourceDirs.forEach { path ->
+                    val split = File(path)
+                    require(split.isFile && split.canRead() && split.length() > 0) {
+                        "Split APK is missing, unreadable or empty: ${split.name}"
+                    }
+                }
+
                 val mergedTmp = File(context.cacheDir, "merged_${System.currentTimeMillis()}.apk")
                 try {
+                    lastStage = "${app.splitSourceDirs.size}টি split merge করা হচ্ছে"
                     ApkMergerUtil.merge(context, app.sourceDir, app.splitSourceDirs, mergedTmp)
                     require(mergedTmp.isFile && mergedTmp.length() > 0) {
                         "Merged APK is missing or empty"
                     }
+                    lastStage = "একক APK সাইন করা হচ্ছে"
                     ApkSignerUtil.sign(context, mergedTmp, outFile)
                 } finally {
                     mergedTmp.delete()
@@ -77,10 +93,12 @@ object ApkBackupManager {
                 }
             }
 
+            lastStage = "ফাইল স্ক্যান করা হচ্ছে"
             scanFile(context, outFile)
             outFile.absolutePath
         } catch (t: Throwable) {
-            lastError = "${t.javaClass.simpleName}: ${t.message ?: "Unknown error"}"
+            val stage = lastStage.ifBlank { "Backup" }
+            lastError = "$stage: ${t.javaClass.simpleName}: ${t.message ?: "Unknown error"}"
             t.printStackTrace()
             null
         }

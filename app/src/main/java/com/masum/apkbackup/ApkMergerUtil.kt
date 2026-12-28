@@ -13,30 +13,25 @@ object ApkMergerUtil {
 
         try {
             val baseFile = File(baseApk)
-            require(baseFile.isFile && baseFile.length() > 0) {
-                "Base APK is missing or empty"
+            require(baseFile.isFile && baseFile.canRead() && baseFile.length() > 0) {
+                "Base APK is missing, unreadable or empty"
             }
             copyVerified(baseFile, File(workDir, "base.apk"))
 
-            val copiedNames = mutableSetOf("base.apk")
             splits.sorted().forEachIndexed { index, path ->
                 val src = File(path)
-                require(src.isFile && src.length() > 0) {
-                    "Split APK is missing or empty: $path"
+                require(src.isFile && src.canRead() && src.length() > 0) {
+                    "Split APK is missing, unreadable or empty: $path"
                 }
-                val originalName = src.name.ifBlank { "split_$index.apk" }
-                require(originalName.endsWith(".apk", ignoreCase = true)) {
-                    "Invalid split file name: $originalName"
-                }
-                require(copiedNames.add(originalName)) {
-                    "Duplicate split file name: $originalName"
-                }
-                copyVerified(src, File(workDir, originalName))
+                val originalName = src.name.ifBlank { "split.apk" }
+                val safeIndex = index.toString().padStart(2, '0')
+                copyVerified(src, File(workDir, "${safeIndex}_$originalName"))
             }
 
             val bundle = ApkBundle()
             bundle.loadApkDirectory(workDir, false)
             val merged = bundle.mergeModules(true)
+            output.delete()
             merged.writeApk(output)
 
             require(output.isFile && output.length() > 0) {

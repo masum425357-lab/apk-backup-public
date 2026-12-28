@@ -28,6 +28,7 @@
         <service
             android:name=".BackupService"
             android:exported="false"
+            android:process=":backup"
             android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

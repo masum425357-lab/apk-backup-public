@@ -14,7 +14,6 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.view.accessibility.AccessibilityManager
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -23,6 +22,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
     private lateinit var adapter: AppAdapter
@@ -150,28 +150,23 @@ class MainActivity : AppCompatActivity() {
                     @Suppress("DEPRECATION")
                     pm.getInstalledApplications(0)
                 }
-                val accessibilityPackages = try {
-                    getSystemService(AccessibilityManager::class.java)
-                        .getInstalledAccessibilityServiceList()
-                        .mapNotNull { it.resolveInfo?.serviceInfo?.applicationInfo?.packageName }
-                        .toSet()
-                } catch (_: Throwable) {
-                    emptySet<String>()
-                }
                 val list = installedApps.asSequence()
                     .filter { it.packageName != packageName }
-                    .filter { info ->
-                        val isUserApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) == 0
-                        val isUpdatedSystemApp = (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-                        val hasLauncher = pm.getLaunchIntentForPackage(info.packageName) != null
-                        isUserApp || isUpdatedSystemApp || hasLauncher || info.packageName in accessibilityPackages
-                    }
                     .distinctBy { it.packageName }
                     .mapNotNull { info ->
                         try {
-                            val splits = info.splitSourceDirs?.toList() ?: emptyList()
-                            AppInfo(pm.getApplicationLabel(info).toString(), info.packageName, info.sourceDir, splits, splits.isNotEmpty())
-                        } catch (e: Exception) { null }
+                            val base = readableBasePath(info) ?: return@mapNotNull null
+                            val splits = readableSplitPaths(info)
+                            AppInfo(
+                                pm.getApplicationLabel(info).toString(),
+                                info.packageName,
+                                base,
+                                splits,
+                                splits.isNotEmpty()
+                            )
+                        } catch (e: Exception) {
+                            null
+                        }
                     }
                     .sortedBy { it.label.lowercase() }
                     .toList()
@@ -191,6 +186,28 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }.start()
+    }
+
+    private fun readableBasePath(info: ApplicationInfo): String? {
+        return listOf(info.publicSourceDir, info.sourceDir).firstOrNull { isReadable(it) }
+    }
+
+    private fun readableSplitPaths(info: ApplicationInfo): List<String> {
+        val all = buildList {
+            info.splitSourceDirs?.forEach { add(it) }
+            info.splitPublicSourceDirs?.forEach { add(it) }
+        }
+        return all.distinct().filter { isReadable(it) }
+    }
+
+    private fun isReadable(path: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+        return try {
+            val file = File(path)
+            file.isFile && file.length() > 0 && file.canRead()
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun showBackupDialog(app: AppInfo) {
