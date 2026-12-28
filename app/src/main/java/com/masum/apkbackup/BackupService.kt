@@ -41,6 +41,14 @@ class BackupService : Service() {
             val detail = path ?: "ফাইল তৈরি করা যায়নি"
             val nm = getSystemService(NotificationManager::class.java)
             nm.notify(NOTIF_ID, buildNotification(title, false, detail))
+
+            val result = Intent(ACTION_BACKUP_FINISHED).apply {
+                setPackage(packageName)
+                putExtra(EXTRA_RESULT_LABEL, app.label)
+                putExtra(EXTRA_RESULT_PATH, path)
+            }
+            sendBroadcast(result)
+
             running.set(false)
             stopForeground(STOP_FOREGROUND_DETACH)
             stopSelf()
@@ -87,6 +95,10 @@ class BackupService : Service() {
         const val EXTRA_PACKAGE = "package"
         const val EXTRA_SOURCE_DIR = "sourceDir"
         const val EXTRA_SPLITS = "splits"
+
+        const val ACTION_BACKUP_FINISHED = "com.masum.apkbackup.action.BACKUP_FINISHED"
+        const val EXTRA_RESULT_LABEL = "resultLabel"
+        const val EXTRA_RESULT_PATH = "resultPath"
 
         fun start(context: Context, app: AppInfo) {
             val intent = Intent(context, BackupService::class.java).apply {

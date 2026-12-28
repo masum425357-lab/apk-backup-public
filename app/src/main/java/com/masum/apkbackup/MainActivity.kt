@@ -1,7 +1,10 @@
 package com.masum.apkbackup
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -26,11 +29,46 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private var loading = false
 
+    private val backupReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != BackupService.ACTION_BACKUP_FINISHED) return
+            if (!::statusText.isInitialized || isFinishing || isDestroyed) return
+
+            val label = intent.getStringExtra(BackupService.EXTRA_RESULT_LABEL).orEmpty()
+            val path = intent.getStringExtra(BackupService.EXTRA_RESULT_PATH)
+            if (path != null) {
+                statusText.text = "সেভ হয়েছে: $label"
+                Toast.makeText(this@MainActivity, "Backup successful", Toast.LENGTH_SHORT).show()
+            } else {
+                statusText.text = "ব্যাকআপ ব্যর্থ হয়েছে: $label"
+                Toast.makeText(this@MainActivity, "Backup failed", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestNotificationPermission()
         if (!safeInitialize()) return
         if (!hasStoragePermission()) requestStoragePermission() else loadApps()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(
+            this,
+            backupReceiver,
+            IntentFilter(BackupService.ACTION_BACKUP_FINISHED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
+
+    override fun onStop() {
+        super.onStop()
+        try {
+            unregisterReceiver(backupReceiver)
+        } catch (_: IllegalArgumentException) {
+        }
     }
 
     private fun requestNotificationPermission() {
