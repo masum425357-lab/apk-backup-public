@@ -36,18 +36,36 @@ object ApkBackupManager {
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
                 "APKBackup"
             )
-            if (!outDir.exists()) outDir.mkdirs()
+            if (!outDir.exists() && !outDir.mkdirs()) {
+                error("Backup directory could not be created")
+            }
 
             val safeName = app.label.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val outFile = File(outDir, "$safeName.apk")
 
             if (!app.isSplit) {
-                File(app.sourceDir).copyTo(outFile, overwrite = true)
+                val src = File(app.sourceDir)
+                require(src.isFile && src.length() > 0) {
+                    "Source APK is missing or empty"
+                }
+                src.copyTo(outFile, overwrite = true)
+                require(outFile.isFile && outFile.length() == src.length()) {
+                    "APK copy verification failed"
+                }
             } else {
+                require(app.splitSourceDirs.isNotEmpty()) {
+                    "Split APK list is empty"
+                }
                 val mergedTmp = File(context.cacheDir, "merged_${System.currentTimeMillis()}.apk")
                 ApkMergerUtil.merge(context, app.sourceDir, app.splitSourceDirs, mergedTmp)
+                require(mergedTmp.isFile && mergedTmp.length() > 0) {
+                    "Merged APK is missing or empty"
+                }
                 ApkSignerUtil.sign(context, mergedTmp, outFile)
                 mergedTmp.delete()
+                require(outFile.isFile && outFile.length() > 0) {
+                    "Signed APK is missing or empty"
+                }
             }
             outFile.absolutePath
         } catch (e: Exception) {

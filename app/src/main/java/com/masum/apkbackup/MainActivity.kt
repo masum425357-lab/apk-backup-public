@@ -20,7 +20,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
 class MainActivity : AppCompatActivity() {
-
     private lateinit var adapter: AppAdapter
     private lateinit var statusText: TextView
     private var loading = false
@@ -28,27 +27,20 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!safeInitialize()) return
-
-        if (!hasStoragePermission()) {
-            requestStoragePermission()
-        } else {
-            loadApps()
-        }
+        if (!hasStoragePermission()) requestStoragePermission() else loadApps()
     }
 
-    private fun safeInitialize(): Boolean {
-        return try {
-            setContentView(R.layout.activity_main)
-            statusText = findViewById(R.id.statusText)
-            val recyclerView = findViewById<RecyclerView>(R.id.appList)
-            recyclerView.layoutManager = LinearLayoutManager(this)
-            adapter = AppAdapter { app -> showBackupDialog(app) }
-            recyclerView.adapter = adapter
-            true
-        } catch (t: Throwable) {
-            showStartupError(t)
-            false
-        }
+    private fun safeInitialize(): Boolean = try {
+        setContentView(R.layout.activity_main)
+        statusText = findViewById(R.id.statusText)
+        val recyclerView = findViewById<RecyclerView>(R.id.appList)
+        recyclerView.layoutManager = LinearLayoutManager(this)
+        adapter = AppAdapter { app -> showBackupDialog(app) }
+        recyclerView.adapter = adapter
+        true
+    } catch (t: Throwable) {
+        showStartupError(t)
+        false
     }
 
     private fun showStartupError(t: Throwable) {
@@ -60,21 +52,13 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(0xFF121212.toInt())
             setPadding(32, 64, 32, 32)
         }
-        try {
-            setContentView(view)
-        } catch (_: Throwable) {
-            finish()
-        }
+        try { setContentView(view) } catch (_: Throwable) { finish() }
     }
 
-    private fun hasStoragePermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            ContextCompat.checkSelfPermission(
-                this, Manifest.permission.WRITE_EXTERNAL_STORAGE
-            ) == PackageManager.PERMISSION_GRANTED
-        }
+    private fun hasStoragePermission(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun requestStoragePermission() {
@@ -87,34 +71,21 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
             }
         } else {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                REQ_STORAGE
-            )
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
         }
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_STORAGE) {
-            if (hasStoragePermission()) {
-                loadApps()
-            } else if (::statusText.isInitialized) {
-                statusText.text = "সেভ করার জন্য স্টোরেজ পারমিশন দরকার।"
-            }
+            if (hasStoragePermission()) loadApps()
+            else if (::statusText.isInitialized) statusText.text = "সেভ করার জন্য স্টোরেজ পারমিশন দরকার।"
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (hasStoragePermission() && ::adapter.isInitialized && adapter.itemCount == 0) {
-            loadApps()
-        }
+        if (hasStoragePermission() && ::adapter.isInitialized && adapter.itemCount == 0) loadApps()
     }
 
     private fun loadApps() {
@@ -124,37 +95,31 @@ class MainActivity : AppCompatActivity() {
         Thread {
             try {
                 val pm = packageManager
-                val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val launcherActivities = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.queryIntentActivities(launcherIntent, PackageManager.ResolveInfoFlags.of(0))
                 } else {
-                    pm.getInstalledApplications(0)
+                    pm.queryIntentActivities(launcherIntent, 0)
                 }
-                val myPackage = packageName
-                val list = installed.mapNotNull { info ->
-                    try {
-                        val splits = info.splitSourceDirs?.toList() ?: emptyList()
-                        AppInfo(
-                            label = pm.getApplicationLabel(info).toString(),
-                            packageName = info.packageName,
-                            sourceDir = info.sourceDir,
-                            splitSourceDirs = splits,
-                            isSplit = splits.isNotEmpty()
-                        )
-                    } catch (e: Exception) {
-                        null
+                val list = launcherActivities.asSequence()
+                    .map { it.activityInfo.applicationInfo }
+                    .filter { it.packageName != packageName }
+                    .distinctBy { it.packageName }
+                    .mapNotNull { info ->
+                        try {
+                            val splits = info.splitSourceDirs?.toList() ?: emptyList()
+                            AppInfo(pm.getApplicationLabel(info).toString(), info.packageName, info.sourceDir, splits, splits.isNotEmpty())
+                        } catch (e: Exception) { null }
                     }
-                }.filter { it.packageName != myPackage }
                     .sortedBy { it.label.lowercase() }
-
+                    .toList()
                 Handler(Looper.getMainLooper()).post {
                     loading = false
                     if (isFinishing || isDestroyed) return@post
                     try {
                         adapter.submit(list)
                         statusText.text = "${list.size}টি অ্যাপ পাওয়া গেছে"
-                    } catch (t: Throwable) {
-                        showStartupError(t)
-                    }
+                    } catch (t: Throwable) { showStartupError(t) }
                 }
             } catch (t: Throwable) {
                 Handler(Looper.getMainLooper()).post {
