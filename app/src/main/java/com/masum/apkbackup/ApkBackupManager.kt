@@ -1,12 +1,17 @@
 package com.masum.apkbackup
 
 import android.content.Context
+import android.media.MediaScannerConnection
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import java.io.File
 
 object ApkBackupManager {
+
+    @Volatile
+    var lastError: String? = null
+        private set
 
     fun backup(context: Context, app: AppInfo, onResult: (String?) -> Unit) {
         Thread { onResult(backupSync(context, app)) }.start()
@@ -31,6 +36,7 @@ object ApkBackupManager {
     }
 
     fun backupSync(context: Context, app: AppInfo): String? {
+        lastError = null
         return try {
             val outDir = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
@@ -57,20 +63,30 @@ object ApkBackupManager {
                     "Split APK list is empty"
                 }
                 val mergedTmp = File(context.cacheDir, "merged_${System.currentTimeMillis()}.apk")
-                ApkMergerUtil.merge(context, app.sourceDir, app.splitSourceDirs, mergedTmp)
-                require(mergedTmp.isFile && mergedTmp.length() > 0) {
-                    "Merged APK is missing or empty"
+                try {
+                    ApkMergerUtil.merge(context, app.sourceDir, app.splitSourceDirs, mergedTmp)
+                    require(mergedTmp.isFile && mergedTmp.length() > 0) {
+                        "Merged APK is missing or empty"
+                    }
+                    ApkSignerUtil.sign(context, mergedTmp, outFile)
+                } finally {
+                    mergedTmp.delete()
                 }
-                ApkSignerUtil.sign(context, mergedTmp, outFile)
-                mergedTmp.delete()
                 require(outFile.isFile && outFile.length() > 0) {
                     "Signed APK is missing or empty"
                 }
             }
+
+            scanFile(context, outFile)
             outFile.absolutePath
         } catch (t: Throwable) {
+            lastError = "${t.javaClass.simpleName}: ${t.message ?: "Unknown error"}"
             t.printStackTrace()
             null
         }
+    }
+
+    private fun scanFile(context: Context, file: File) {
+        MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null, null)
     }
 }

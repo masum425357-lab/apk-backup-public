@@ -38,7 +38,7 @@ class BackupService : Service() {
             val app = AppInfo(label, pkg, sourceDir, splits, splits.isNotEmpty())
             val path = ApkBackupManager.backupSync(applicationContext, app)
             val title = if (path != null) "সেভ হয়েছে: ${app.label}" else "ব্যাকআপ ব্যর্থ: ${app.label}"
-            val detail = path ?: "ফাইল তৈরি করা যায়নি"
+            val detail = path ?: ApkBackupManager.lastError ?: "ফাইল তৈরি করা যায়নি"
             val nm = getSystemService(NotificationManager::class.java)
             nm.notify(NOTIF_ID, buildNotification(title, false, detail))
 

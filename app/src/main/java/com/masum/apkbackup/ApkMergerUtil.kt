@@ -7,6 +7,7 @@ import java.io.File
 object ApkMergerUtil {
 
     fun merge(context: Context, baseApk: String, splits: List<String>, output: File) {
+        require(splits.isNotEmpty()) { "Split APK list is empty" }
         val workDir = File(context.cacheDir, "splits_${System.currentTimeMillis()}")
         if (!workDir.mkdirs()) error("Temp split directory could not be created")
 
@@ -17,24 +18,25 @@ object ApkMergerUtil {
             }
             copyVerified(baseFile, File(workDir, "base.apk"))
 
-            splits.forEachIndexed { index, path ->
+            val copiedNames = mutableSetOf("base.apk")
+            splits.sorted().forEachIndexed { index, path ->
                 val src = File(path)
                 require(src.isFile && src.length() > 0) {
                     "Split APK is missing or empty: $path"
                 }
                 val originalName = src.name.ifBlank { "split_$index.apk" }
-                val preferred = File(workDir, originalName)
-                val target = if (preferred.exists()) {
-                    File(workDir, "split_${index}_$originalName")
-                } else {
-                    preferred
+                require(originalName.endsWith(".apk", ignoreCase = true)) {
+                    "Invalid split file name: $originalName"
                 }
-                copyVerified(src, target)
+                require(copiedNames.add(originalName)) {
+                    "Duplicate split file name: $originalName"
+                }
+                copyVerified(src, File(workDir, originalName))
             }
 
             val bundle = ApkBundle()
             bundle.loadApkDirectory(workDir, false)
-            val merged = bundle.mergeModules(false)
+            val merged = bundle.mergeModules(true)
             merged.writeApk(output)
 
             require(output.isFile && output.length() > 0) {
