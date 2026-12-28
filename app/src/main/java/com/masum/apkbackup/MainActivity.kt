@@ -14,6 +14,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -150,8 +151,22 @@ class MainActivity : AppCompatActivity() {
                     @Suppress("DEPRECATION")
                     pm.getInstalledApplications(0)
                 }
+                val accessibilityPackages = try {
+                    getSystemService(AccessibilityManager::class.java)
+                        .getInstalledAccessibilityServiceList()
+                        .mapNotNull { it.resolveInfo?.serviceInfo?.applicationInfo?.packageName }
+                        .toSet()
+                } catch (_: Throwable) {
+                    emptySet<String>()
+                }
                 val list = installedApps.asSequence()
                     .filter { it.packageName != packageName }
+                    .filter { info ->
+                        val isUserApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) == 0
+                        val isUpdatedSystemApp = (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                        val hasLauncher = pm.getLaunchIntentForPackage(info.packageName) != null
+                        isUserApp || isUpdatedSystemApp || hasLauncher || info.packageName in accessibilityPackages
+                    }
                     .distinctBy { it.packageName }
                     .mapNotNull { info ->
                         try {
