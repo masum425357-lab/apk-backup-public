@@ -51,8 +51,16 @@ object ApkBackupManager {
                 error("Backup directory could not be created")
             }
 
-            val safeName = app.label.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            val outFile = File(outDir, "$safeName.apk")
+            val requiredBytes = File(app.sourceDir).length() + app.splitSourceDirs.sumOf { path ->
+                runCatching { File(path).length() }.getOrDefault(0L)
+            }
+            if (requiredBytes > 0 && outDir.usableSpace < requiredBytes * 2) {
+                error("Not enough free storage. Need about ${requiredBytes * 2 / (1024 * 1024)} MB")
+            }
+
+            val safeLabel = app.label.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val safePackage = app.packageName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val outFile = File(outDir, "${safeLabel}_${safePackage}.apk")
 
             if (!app.isSplit) {
                 lastStage = "একক APK কপি করা হচ্ছে"

@@ -212,7 +212,7 @@ class MainActivity : AppCompatActivity() {
             info.splitSourceDirs?.forEach { add(it) }
             info.splitPublicSourceDirs?.forEach { add(it) }
         }
-        return all.distinct().filter { isReadable(it) }
+        return all.distinct()
     }
 
     private fun isReadable(path: String?): Boolean {
