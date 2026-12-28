@@ -30,7 +30,7 @@ object ApkBackupManager {
         }.start()
     }
 
-    private fun backupSync(context: Context, app: AppInfo): String? {
+    fun backupSync(context: Context, app: AppInfo): String? {
         return try {
             val outDir = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
@@ -68,8 +68,8 @@ object ApkBackupManager {
                 }
             }
             outFile.absolutePath
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (t: Throwable) {
+            t.printStackTrace()
             null
         }
     }

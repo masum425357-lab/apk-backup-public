@@ -28,8 +28,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestNotificationPermission()
         if (!safeInitialize()) return
         if (!hasStoragePermission()) requestStoragePermission() else loadApps()
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+        }
     }
 
     private fun safeInitialize(): Boolean = try {
@@ -157,22 +166,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun startBackup(app: AppInfo) {
         if (!::statusText.isInitialized) return
-        statusText.text = "${app.label} ব্যাকআপ হচ্ছে..."
-        ApkBackupManager.backup(this, app) { path ->
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (path != null) {
-                    statusText.text = "সেভ হয়েছে: $path"
-                    Toast.makeText(this, "Backup successful", Toast.LENGTH_SHORT).show()
-                } else {
-                    statusText.text = "ব্যাকআপ ব্যর্থ হয়েছে: ${app.label}"
-                    Toast.makeText(this, "Backup failed", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
+        statusText.text = "${app.label} ব্যাকআপ হচ্ছে… (নোটিফিকেশন দেখুন)"
+        BackupService.start(this, app)
+        Toast.makeText(this, "Backup started", Toast.LENGTH_SHORT).show()
     }
 
     companion object {
         private const val REQ_STORAGE = 100
+        private const val REQ_NOTIF = 101
     }
 }
