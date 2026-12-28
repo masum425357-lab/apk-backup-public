@@ -2,15 +2,14 @@
 
 | Field | Value |
 |---|---|
-| State | success |
-| Latest release | v1.0.7 |
-| Commit | `62a5bdc5be86a55ab525351c8a8072ddc37c2237` |
+| State | running |
+| Latest release | pending |
+| Commit | `f3e0a27e0b09e07ad933a0becee8febd39e03b68` |
 | Ref | `main` |
-| Published (UTC) | 2026-12-27T22:26:24Z |
+| Started (UTC) | 2026-12-28T00:59:51Z |
 
 ## Latest build
 
-APK Backup v1.0.7 সফলভাবে build এবং release হয়েছে।
+বিল্ড এখন চলছে। শেষ হলে এই ফাইল স্বয়ংক্রিয়ভাবে আপডেট হবে।
 
-- APK: `apk-backup-apk`
-- Release: https://github.com/masum425357-lab/apk-backup-public/releases/tag/v1.0.7
+- Run: https://github.com/masum425357-lab/apk-backup-public/actions/runs/52198895800
