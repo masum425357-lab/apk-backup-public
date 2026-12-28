@@ -2,6 +2,7 @@ package com.masum.apkbackup
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -10,6 +11,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -95,15 +97,28 @@ class MainActivity : AppCompatActivity() {
         Thread {
             try {
                 val pm = packageManager
-                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                val launcherActivities = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.queryIntentActivities(launcherIntent, PackageManager.ResolveInfoFlags.of(0))
+                val installedApps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
                 } else {
-                    pm.queryIntentActivities(launcherIntent, 0)
+                    @Suppress("DEPRECATION")
+                    pm.getInstalledApplications(0)
                 }
-                val list = launcherActivities.asSequence()
-                    .map { it.activityInfo.applicationInfo }
+                val accessibilityPackages = try {
+                    getSystemService(AccessibilityManager::class.java)
+                        .getInstalledAccessibilityServiceList()
+                        .mapNotNull { it.resolveInfo?.serviceInfo?.applicationInfo?.packageName }
+                        .toSet()
+                } catch (_: Throwable) {
+                    emptySet<String>()
+                }
+                val list = installedApps.asSequence()
                     .filter { it.packageName != packageName }
+                    .filter { info ->
+                        val isUserApp = (info.flags and ApplicationInfo.FLAG_SYSTEM) == 0
+                        val isUpdatedSystemApp = (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                        val hasLauncher = pm.getLaunchIntentForPackage(info.packageName) != null
+                        isUserApp || isUpdatedSystemApp || hasLauncher || info.packageName in accessibilityPackages
+                    }
                     .distinctBy { it.packageName }
                     .mapNotNull { info ->
                         try {
